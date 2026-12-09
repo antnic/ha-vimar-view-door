@@ -1,6 +1,5 @@
 """The Vimar VIEW Door Integration."""
 import logging
-from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -15,13 +14,12 @@ from .const import (
     CONF_DEVICE_ID,
     CONF_DEVICE_MAC,
     CONF_CERT_FINGERPRINT,
-    DEFAULT_POLL_INTERVAL,
 )
 from .vimar_api import VimarDeviceApi, get_device_cert_fingerprint
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = ["binary_sensor", "lock", "button", "sensor"]
+PLATFORMS = ["lock", "button"]
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Vimar VIEW Door from a config entry."""
@@ -70,10 +68,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER,
         name="vimar_view_door",
         update_method=async_update_data,
-        update_interval=timedelta(seconds=DEFAULT_POLL_INTERVAL),
+        update_interval=None,
     )
-
-    await coordinator.async_config_entry_first_refresh()
 
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = {

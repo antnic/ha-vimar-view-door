@@ -117,5 +117,5 @@ class VimarLock(CoordinatorEntity, LockEntity):
             "name": self.api.device_info.get("name", "Vimar Intercom"),
             "manufacturer": "Vimar",
             "model": self.api.device_info.get("model", "VIEW Door"),
-            "sw_version": self.coordinator.data.get("info_version", "1.0.0"),
+            "sw_version": (self.coordinator.data or {}).get("info_version", "1.0.0"),
         }

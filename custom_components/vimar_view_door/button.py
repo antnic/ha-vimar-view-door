@@ -45,7 +45,6 @@ class VimarOpenButton(CoordinatorEntity, ButtonEntity):
         await self.hass.async_add_executor_job(
             self.api.unlock, self.door, self.locknumber
         )
-        await self.coordinator.async_request_refresh()
 
     @property
     def device_info(self):
@@ -55,5 +54,5 @@ class VimarOpenButton(CoordinatorEntity, ButtonEntity):
             "name": self.api.device_info.get("name", "Vimar Intercom"),
             "manufacturer": "Vimar",
             "model": self.api.device_info.get("model", "VIEW Door"),
-            "sw_version": self.coordinator.data.get("info_version", "1.0.0"),
+            "sw_version": (self.coordinator.data or {}).get("info_version", "1.0.0"),
         }

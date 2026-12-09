@@ -533,74 +533,72 @@ class VimarDeviceApi:
         iv = b"0" * 16
 
         try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            s.settimeout(5.0)
-            s.connect((self.device_ip, 34567))
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                s.settimeout(5.0)
+                s.connect((self.device_ip, 34567))
 
-            # Handshake SendFastPlay (0xaa) con auth_code grezzo 64 car.
-            username = "adminapp2"
-            payload = f"{username}&&{self.out_auth_code}\x00\x00\x00".encode("ascii")
-            raw_len = len(payload)
-            pad_len = (16 - ((raw_len + 32) % 16)) % 16
-            enc_len = raw_len + 32 + pad_len
+                # Handshake SendFastPlay (0xaa) con auth_code grezzo 64 car.
+                username = "adminapp2"
+                payload = f"{username}&&{self.out_auth_code}\x00\x00\x00".encode("ascii")
+                raw_len = len(payload)
+                pad_len = (16 - ((raw_len + 32) % 16)) % 16
+                enc_len = raw_len + 32 + pad_len
 
-            header = bytearray(32)
-            header[0] = 0xaa
-            now_ts = int(time.time())
-            struct.pack_into("<Q", header, 1, now_ts)
-            struct.pack_into("<H", header, 9, enc_len)
-            struct.pack_into("<H", header, 11, raw_len)
-            struct.pack_into("<H", header, 13, channel)  # idc = channel (es. 1)
-            header[15] = 0x01
-            header[16] = 0x01  # ids - 1 = 1
-            header[17] = 0x00
+                header = bytearray(32)
+                header[0] = 0xaa
+                now_ts = int(time.time())
+                struct.pack_into("<Q", header, 1, now_ts)
+                struct.pack_into("<H", header, 9, enc_len)
+                struct.pack_into("<H", header, 11, raw_len)
+                struct.pack_into("<H", header, 13, channel)  # idc = channel (es. 1)
+                header[15] = 0x01
+                header[16] = 0x01  # ids - 1 = 1
+                header[17] = 0x00
 
-            sha = hashlib.sha256(header + payload).digest()
-            enc_payload = _aes_cbc_encrypt(key, iv, payload + sha)
-            s.sendall(bytes(header) + enc_payload)
+                sha = hashlib.sha256(header + payload).digest()
+                enc_payload = _aes_cbc_encrypt(key, iv, payload + sha)
+                s.sendall(bytes(header) + enc_payload)
 
-            rep = s.recv(1024)
-            if len(rep) < 32:
-                s.close()
-                return False
+                rep = s.recv(1024)
+                if len(rep) < 32:
+                    return False
 
-            # Invio pacchetto Transparent UNLOCK (cmd=0x04)
-            # lockId: 1 = Pedonale (LOCK1), 2 = Carrabile (GATE1)
-            unlock_data = bytearray()
-            unlock_data.append(locknumber & 0xFF)
-            unlock_data.append(0x00)
-            unlock_data.append(channel & 0xFF)
-            unlock_data.append(0x01)
-            unlock_data.extend(b"\x00" * 12)
-            unlock_data.extend(self.out_auth_code.encode("ascii"))
+                # Invio pacchetto Transparent UNLOCK (cmd=0x04)
+                # lockId: 1 = Pedonale (LOCK1), 2 = Carrabile (GATE1)
+                unlock_data = bytearray()
+                unlock_data.append(locknumber & 0xFF)
+                unlock_data.append(0x00)
+                unlock_data.append(channel & 0xFF)
+                unlock_data.append(0x01)
+                unlock_data.extend(b"\x00" * 12)
+                unlock_data.extend(self.out_auth_code.encode("ascii"))
 
-            trans_header = bytearray(32)
-            trans_header[0] = 0xfe
-            struct.pack_into("<Q", trans_header, 1, now_ts)
-            pad_len_u = (16 - ((len(unlock_data) + 32) % 16)) % 16
-            enc_len_u = len(unlock_data) + 32 + pad_len_u
-            struct.pack_into("<H", trans_header, 9, enc_len_u)
-            struct.pack_into("<H", trans_header, 11, len(unlock_data))
-            trans_header[13] = 0x04  # VIDEO_CHANNEL_ORDER_UNLOCK
+                trans_header = bytearray(32)
+                trans_header[0] = 0xfe
+                struct.pack_into("<Q", trans_header, 1, now_ts)
+                pad_len_u = (16 - ((len(unlock_data) + 32) % 16)) % 16
+                enc_len_u = len(unlock_data) + 32 + pad_len_u
+                struct.pack_into("<H", trans_header, 9, enc_len_u)
+                struct.pack_into("<H", trans_header, 11, len(unlock_data))
+                trans_header[13] = 0x04  # VIDEO_CHANNEL_ORDER_UNLOCK
 
-            sha_u = hashlib.sha256(trans_header + unlock_data).digest()
-            enc_u = _aes_cbc_encrypt(key, iv, unlock_data + sha_u)
-            s.sendall(bytes(trans_header) + enc_u)
+                sha_u = hashlib.sha256(trans_header + unlock_data).digest()
+                enc_u = _aes_cbc_encrypt(key, iv, unlock_data + sha_u)
+                s.sendall(bytes(trans_header) + enc_u)
 
-            # Invia contemporaneamente anche CGI durante lo stream caldo
-            cgi_xml = f"""<content class="com.quvii.qvweb.device.bean.requset.DeviceUnlockContent">
+                # Invia contemporaneamente anche CGI durante lo stream caldo
+                cgi_xml = f"""<content class="com.quvii.qvweb.device.bean.requset.DeviceUnlockContent">
    <door>{channel}</door>
    <locknumber>{locknumber}</locknumber>
    <password>{self.out_auth_code}</password>
 </content>"""
-            try:
-                self.local_cgi_command("set.device.opendoor", cgi_xml)
-            except Exception:
-                pass
+                try:
+                    self.local_cgi_command("set.device.opendoor", cgi_xml)
+                except Exception:
+                    pass
 
-            time.sleep(0.3)
-            s.close()
-            return True
+                time.sleep(0.3)
+                return True
         except Exception as err:
             _LOGGER.warning("UMSP stream unlock error on %s: %s", self.device_ip, err)
             if not is_retry and self.device_ip:
